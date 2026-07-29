@@ -1,7 +1,9 @@
 import { useDeferredValue, useState } from "react";
+import { DataTable } from "../components/DataTable";
 import { PageHeader } from "../components/PageHeader";
 import { PageState } from "../components/PageState";
 import { Panel } from "../components/Panel";
+import { StatCard } from "../components/StatCard";
 import { TablePagination } from "../components/TablePagination";
 import { useApiData } from "../hooks/useApiData";
 import { useTablePagination } from "../hooks/useTablePagination";
@@ -24,81 +26,88 @@ export function BatchPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Kontrol Batch"
         title="Batch"
-        description="Monitor quantity, expiry date, dan rotasi batch aktif."
+        description="Pantau quantity, status QC, expiry, dan prioritas rotasi batch."
         searchPlaceholder="Cari nomor batch atau produk"
         searchValue={search}
         onSearchChange={setSearch}
         actions={
           <button type="button" className="secondary-button" onClick={refresh}>
-            Ekspor Batch
+            Muat ulang
           </button>
         }
       />
 
-      <PageState isLoading={isLoading} error={error} loadingText="Memuat data batch...">
+      <PageState
+        isLoading={isLoading}
+        error={error}
+        onRetry={refresh}
+        loadingText="Memuat data batch..."
+      >
         <>
           <section className="stats-grid">
             {data?.metrics.map((item) => (
-              <Metric key={item.title} {...item} />
+              <StatCard key={item.title} {...item} />
             ))}
           </section>
 
           <section className="content-grid form-grid">
             <Panel title="Gelombang Expiry">
-              {data?.expiryBands.map((item) => (
+              {data?.expiryBands.length ? data.expiryBands.map((item) => (
                 <ProgressRow key={item.label} {...item} />
-              ))}
+              )) : (
+                <div className="empty-state is-compact"><strong>Belum ada data expiry</strong><span>Rentang kedaluwarsa akan muncul setelah batch dibuat.</span></div>
+              )}
               <div className="note-list compact">
-                {data?.urgentNotes.map((item) => (
+                {data?.urgentNotes.length ? data.urgentNotes.map((item) => (
                   <div key={item.text} className={`note-card tone-${item.tone}`}>
                     {item.text}
                   </div>
-                ))}
+                )) : (
+                  <div className="empty-state is-compact"><strong>Tidak ada batch urgent</strong><span>Risiko expiry terdekat akan muncul di sini.</span></div>
+                )}
               </div>
             </Panel>
 
             <div className="stack-column">
               <Panel title="Status Batch">
                 <div className="mini-list">
-                  {data?.statusList.map((item) => (
+                  {data?.statusList.length ? data.statusList.map((item) => (
                     <MiniRow key={item.title} {...item} />
-                  ))}
+                  )) : (
+                    <div className="empty-state is-compact"><strong>Belum ada batch aktif</strong><span>Catat stok masuk untuk membuat batch pertama.</span></div>
+                  )}
                 </div>
               </Panel>
 
               <Panel title="Catatan Audit">
                 <div className="note-list">
-                  {data?.auditNotes.map((item) => (
+                  {data?.auditNotes.length ? data.auditNotes.map((item) => (
                     <div key={item} className="note-card">
                       {item}
                     </div>
-                  ))}
+                  )) : (
+                    <div className="empty-state is-compact"><strong>Tidak ada catatan audit</strong><span>Transaksi bertipe review akan tampil di sini.</span></div>
+                  )}
                 </div>
               </Panel>
             </div>
           </section>
 
           <Panel title="Daftar Batch" extra={`${rows.length} dari ${data?.rows.length || 0} batch`}>
-            <div className="table">
-              <div className="table-head batch-table">
-                <span>Batch</span>
-                <span>Produk</span>
-                <span>Qty</span>
-                <span>Expiry</span>
-                <span>Status</span>
-              </div>
-              {batchTable.paginatedRows.map((row) => (
-                <div key={row.batch} className="table-row batch-table">
-                  <span>{row.batch}</span>
-                  <span>{row.product}</span>
-                  <span>{row.quantity}</span>
-                  <span>{row.expiry}</span>
-                  <span className={`text-${row.tone}`}>{row.status}</span>
-                </div>
-              ))}
-            </div>
+            <DataTable
+              columns={[
+                { key: "batch", label: "Batch", render: (row) => <strong>{row.batch}</strong> },
+                { key: "product", label: "Produk" },
+                { key: "quantity", label: "Jumlah", align: "right" },
+                { key: "expiry", label: "Expiry" },
+                { key: "status", label: "Status", render: (row) => <span className={`status-text text-${row.tone}`}>{row.status}</span> },
+              ]}
+              rows={batchTable.paginatedRows}
+              getRowKey={(row) => row.batch}
+              emptyTitle="Batch tidak ditemukan"
+              emptyDescription="Ubah pencarian atau catat stok masuk untuk membuat batch baru."
+            />
             <TablePagination {...batchTable} />
           </Panel>
         </>
@@ -107,26 +116,11 @@ export function BatchPage() {
   );
 }
 
-function Metric({ title, value, caption, tone = "default" }) {
-  return (
-    <article className={`stat-card tone-${tone}`}>
-      <div className="stat-label">{title}</div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-hint">{caption}</div>
-    </article>
-  );
-}
-
 function ProgressRow({ label, value, width, tone }) {
   return (
-    <div className="progress-row">
-      <div className="progress-meta">
-        <span>{label}</span>
-        <span>{value}</span>
-      </div>
-      <div className="progress-track">
-        <div className={`progress-bar is-${tone}`} style={{ width }} />
-      </div>
+    <div className={`measure-row text-${tone || "muted"}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
     </div>
   );
 }

@@ -1,5 +1,4 @@
 export function PageHeader({
-  eyebrow,
   title,
   description,
   actions,
@@ -8,25 +7,27 @@ export function PageHeader({
   onSearchChange,
 }) {
   return (
-    <section className="page-header">
+    <header className="page-header">
       <div className="page-header-copy">
-        <div className="eyebrow">{eyebrow}</div>
         <h1>{title}</h1>
         <p>{description}</p>
       </div>
       <div className="page-header-actions">
         {onSearchChange ? (
-          <input
-            className="search-field search-input"
-            value={searchValue}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder={searchPlaceholder}
-          />
-        ) : (
-          <div className="search-field">{searchPlaceholder}</div>
-        )}
+          <label className="header-search">
+            <span className="sr-only">{searchPlaceholder}</span>
+            <input
+              className="search-field"
+              type="search"
+              value={searchValue}
+              onChange={(event) => onSearchChange(event.target.value)}
+              placeholder={searchPlaceholder}
+              autoComplete="off"
+            />
+          </label>
+        ) : null}
         {actions}
       </div>
-    </section>
+    </header>
   );
 }

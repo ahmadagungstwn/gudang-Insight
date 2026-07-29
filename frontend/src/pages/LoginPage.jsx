@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { PageState } from "../components/PageState";
@@ -8,12 +8,19 @@ import { useApiData } from "../hooks/useApiData";
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const errorId = useId();
   const { login, isAuthenticated, isLoading } = useAuth();
-  const { data, isLoading: isPageLoading, error } = useApiData("/api/public/login");
-  const [email, setEmail] = useState("ayu.rahma@company.id");
-  const [password, setPassword] = useState("Gudang123!");
+  const {
+    data,
+    isLoading: isPageLoading,
+    error,
+    refresh,
+  } = useApiData("/api/public/login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [formError, setFormError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const setupRequired = Boolean(data?.setupRequired);
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
@@ -30,137 +37,128 @@ export function LoginPage() {
       await login({ email, password });
       navigate(location.state?.from || "/dashboard", { replace: true });
     } catch (requestError) {
-      setFormError(requestError.message);
+      const message = requestError.message.toLowerCase();
+      setFormError(
+        message.includes("invalid email") || message.includes("invalid password")
+          ? "Email atau password tidak cocok. Periksa kembali lalu coba lagi."
+          : requestError.message,
+      );
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div className="login-shell">
-      <PageState isLoading={isPageLoading} error={error} loadingText="Menyiapkan halaman login...">
-        <section className="login-showcase">
-          <div className="brand-row login-brand">
-            <div className="brand-mark">GI</div>
+    <main className="login-shell">
+      <PageState
+        isLoading={isPageLoading}
+        error={error}
+        onRetry={refresh}
+        loadingText="Menyiapkan halaman login..."
+      >
+        <section className="login-context" aria-labelledby="login-product-title">
+          <div className="login-brand-row">
+            <div className="brand-mark" aria-hidden="true">GI</div>
             <div>
-              <div className="brand-title">Gudang Insight</div>
-              <div className="brand-subtitle">Sistem inventaris operasional</div>
+              <strong id="login-product-title" className="brand-title">Gudang Insight</strong>
+              <span className="brand-subtitle">Inventaris operasional</span>
             </div>
           </div>
 
           <div className="login-copy">
-            <div className="eyebrow">Masuk ke Workspace</div>
-            <h1>Pantau stok, batch, dan transaksi tanpa kehilangan konteks.</h1>
+            <h1>Kendali stok untuk tim gudang.</h1>
             <p>
-              Login untuk mengakses dashboard inventaris, memproses stok masuk
-              dan keluar, serta mengaudit batch aktif secara real-time.
+              Pantau risiko, catat mutasi per batch, dan telusuri transaksi dari
+              satu workspace internal.
             </p>
           </div>
 
-          <div className="login-metrics">
-            {data?.metrics.map((item) => (
-              <MetricCard key={item.label} {...item} />
-            ))}
-          </div>
-
-          <PanelCard title="Apa yang bisa Anda lakukan">
-            <div className="login-feature-grid">
-              {data?.features.map((item) => (
-                <FeatureCard key={item.title} {...item} />
-              ))}
+          <dl className="login-capabilities">
+            <div>
+              <dt>Stok dan batch</dt>
+              <dd>Prioritaskan stok minimum, QC, dan expiry.</dd>
             </div>
-          </PanelCard>
+            <div>
+              <dt>Operasi harian</dt>
+              <dd>Catat barang masuk dan keluar dengan konteks pengguna.</dd>
+            </div>
+            <div>
+              <dt>Jejak audit</dt>
+              <dd>Telusuri ledger transaksi dan aktivitas terbaru.</dd>
+            </div>
+          </dl>
         </section>
 
-        <section className="login-form-wrap">
+        <section className="login-form-wrap" aria-labelledby="login-heading">
+          <div className="login-form-toolbar">
+            <ThemeToggle compact />
+          </div>
           <form className="login-form-card" onSubmit={handleSubmit}>
-            <div className="login-theme-row">
-              <ThemeToggle />
-            </div>
             <div className="login-form-copy">
-              <h2>Masuk</h2>
-              <p>Gunakan akun internal untuk melanjutkan ke workspace inventaris.</p>
+              <h2 id="login-heading">Masuk ke workspace</h2>
+              <p>Gunakan akun internal Gudang Insight.</p>
             </div>
 
+            {setupRequired ? (
+              <div className="form-message is-error" role="status">
+                <strong>Admin awal belum dibuat.</strong>
+                <span>
+                  Konfigurasikan admin melalui environment backend, lalu jalankan
+                  bootstrap admin sebelum login.
+                </span>
+              </div>
+            ) : null}
+
             <label className="field-block">
-              <span>Email</span>
+              <span className="field-label">Email</span>
               <input
                 className="input-control"
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
+                autoComplete="username"
+                required
+                aria-invalid={Boolean(formError)}
+                aria-describedby={formError ? errorId : undefined}
               />
             </label>
 
             <label className="field-block">
-              <span>Password</span>
+              <span className="field-label">Password</span>
               <input
                 className="input-control"
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                required
+                aria-invalid={Boolean(formError)}
+                aria-describedby={formError ? errorId : undefined}
               />
             </label>
 
-            <div className="login-meta">
-              <span className="remember">
-                <span className="remember-box" />
-                Ingat perangkat ini
-              </span>
-              <span>Demo Better Auth aktif</span>
-            </div>
+            {formError ? (
+              <div id={errorId} className="form-message is-error" role="alert">
+                <strong>Login gagal.</strong>
+                <span>{formError}</span>
+              </div>
+            ) : null}
 
-            {formError ? <div className="form-message is-error">{formError}</div> : null}
-
-            <button type="submit" className="login-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Memproses..." : "Masuk ke Dashboard"}
-            </button>
             <button
-              type="button"
-              className="login-secondary"
-              onClick={() => {
-                setEmail(data?.demoCredentials.email || "ayu.rahma@company.id");
-                setPassword(data?.demoCredentials.password || "Gudang123!");
-              }}
+              type="submit"
+              className="primary-button login-primary"
+              disabled={isSubmitting || setupRequired}
             >
-              Isi kredensial demo
+              {isSubmitting ? "Memeriksa akun..." : "Masuk"}
             </button>
 
-            <div className="login-footnote">
-              Akses hanya untuk pengguna internal. Semua aktivitas masuk,
-              perubahan stok, dan approval transaksi akan dicatat untuk audit.
-            </div>
+            <p className="login-footnote">
+              Akses dibatasi untuk pengguna internal. Mutasi stok tersimpan pada
+              ledger transaksi.
+            </p>
           </form>
         </section>
       </PageState>
-    </div>
-  );
-}
-
-function MetricCard({ label, value, caption, danger = false }) {
-  return (
-    <article className={`login-metric${danger ? " is-danger" : ""}`}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{caption}</small>
-    </article>
-  );
-}
-
-function PanelCard({ title, children }) {
-  return (
-    <div className="login-panel-card">
-      <h3>{title}</h3>
-      {children}
-    </div>
-  );
-}
-
-function FeatureCard({ title, description }) {
-  return (
-    <div className="login-feature-card">
-      <strong>{title}</strong>
-      <span>{description}</span>
-    </div>
+    </main>
   );
 }

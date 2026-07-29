@@ -13,13 +13,12 @@ Express.js backend for the inventory frontend using:
 npm install
 npm run db:generate
 npm run db:migrate
-npm run db:seed
+npm run db:bootstrap-admin
 npm run dev
 ```
 
-## Demo Credentials
+## Initial Admin
 
-- `ayu.rahma@company.id` / `Gudang123!`
-- `rizki.adnan@company.id` / `Gudang123!`
-- `dina.lestari@company.id` / `Gudang123!`
-- `nadia.putri@company.id` / `Gudang123!`
+Set `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, and `INITIAL_ADMIN_PASSWORD`
+in `.env` before running `npm run db:bootstrap-admin`. The command creates only
+the first admin and does not insert sample inventory data.

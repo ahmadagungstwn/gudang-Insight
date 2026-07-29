@@ -1,12 +1,17 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
+import { PageState } from "./PageState";
 
 export function RequireAuth({ children }) {
   const { isAuthenticated, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
-    return <div className="page-feedback">Memuat sesi pengguna...</div>;
+    return (
+      <main className="login-shell">
+        <PageState isLoading loadingText="Memuat sesi pengguna..." />
+      </main>
+    );
   }
 
   if (!isAuthenticated) {

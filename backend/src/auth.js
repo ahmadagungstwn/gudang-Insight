@@ -13,7 +13,7 @@ export const auth = betterAuth({
   secret: env.betterAuthSecret,
   baseURL: env.backendUrl,
   basePath: "/api/auth",
-  trustedOrigins: [env.frontendUrl, env.backendUrl],
+  trustedOrigins: env.trustedOrigins,
   emailAndPassword: {
     enabled: true,
   },

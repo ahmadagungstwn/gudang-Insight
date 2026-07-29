@@ -10,39 +10,55 @@ const AUTO_DARK_START_HOUR = 18;
 const GlobalThemeStyles = createGlobalStyle`
   :root {
     color-scheme: ${({ theme }) => theme.mode};
-    --bg: ${({ theme }) => theme.colors.background};
-    --panel: ${({ theme }) => theme.colors.panel};
-    --panel-soft: ${({ theme }) => theme.colors.panelSoft};
-    --panel-outline: ${({ theme }) => theme.colors.panelOutline};
-    --muted: ${({ theme }) => theme.colors.textMuted};
-    --subtle: ${({ theme }) => theme.colors.textSubtle};
-    --teal: ${({ theme }) => theme.colors.teal};
-    --blue: ${({ theme }) => theme.colors.blue};
-    --amber: ${({ theme }) => theme.colors.amber};
-    --red: ${({ theme }) => theme.colors.red};
-    --green: ${({ theme }) => theme.colors.green};
-    --shadow: ${({ theme }) => theme.colors.shadow};
-    --text-main: ${({ theme }) => theme.colors.text};
-    --text-strong: ${({ theme }) => theme.colors.textStrong};
-    --brand-ink: ${({ theme }) => theme.colors.brandInk};
-    --app-bg-start: ${({ theme }) => theme.colors.backgroundStart};
-    --app-bg-end: ${({ theme }) => theme.colors.backgroundEnd};
-    --app-glow: ${({ theme }) => theme.colors.appGlow};
-    --sidebar-bg-start: ${({ theme }) => theme.colors.sidebarStart};
-    --sidebar-bg-end: ${({ theme }) => theme.colors.sidebarEnd};
-    --surface-elevated-start: ${({ theme }) => theme.colors.elevatedStart};
-    --surface-elevated-end: ${({ theme }) => theme.colors.elevatedEnd};
-    --surface-quiet: ${({ theme }) => theme.colors.quiet};
+    --color-canvas: ${({ theme }) => theme.colors.canvas};
+    --color-surface: ${({ theme }) => theme.colors.surface};
+    --color-surface-subtle: ${({ theme }) => theme.colors.surfaceSubtle};
+    --color-surface-raised: ${({ theme }) => theme.colors.surfaceRaised};
+    --color-border: ${({ theme }) => theme.colors.border};
+    --color-border-strong: ${({ theme }) => theme.colors.borderStrong};
+    --color-text: ${({ theme }) => theme.colors.text};
+    --color-text-strong: ${({ theme }) => theme.colors.textStrong};
+    --color-text-muted: ${({ theme }) => theme.colors.textMuted};
+    --color-text-subtle: ${({ theme }) => theme.colors.textSubtle};
+    --color-accent: ${({ theme }) => theme.colors.accent};
+    --color-accent-strong: ${({ theme }) => theme.colors.accentStrong};
+    --color-accent-contrast: ${({ theme }) => theme.colors.accentContrast};
+    --color-success: ${({ theme }) => theme.colors.success};
+    --color-warning: ${({ theme }) => theme.colors.warning};
+    --color-danger: ${({ theme }) => theme.colors.danger};
+    --color-info: ${({ theme }) => theme.colors.info};
+    --color-scrim: ${({ theme }) => theme.colors.scrim};
+    --shadow-overlay: ${({ theme }) => theme.colors.shadow};
+
+    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-pill: 999px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --container-max: 1440px;
+    --transition-fast: 140ms ease;
+    --transition-base: 200ms ease;
   }
 
   html,
   body,
   #root {
-    background: ${({ theme }) => theme.colors.background};
+    min-height: 100%;
+    background: ${({ theme }) => theme.colors.canvas};
     color: ${({ theme }) => theme.colors.text};
-    transition:
-      background-color 220ms ease,
-      color 220ms ease;
+  }
+
+  body {
+    margin: 0;
+    transition: background-color 200ms ease, color 200ms ease;
   }
 `;
 

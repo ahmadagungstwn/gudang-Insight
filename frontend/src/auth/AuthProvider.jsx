@@ -45,7 +45,7 @@ export function AuthProvider({ children }) {
   async function login({ email, password }) {
     await apiFetch("/api/auth/sign-in/email", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      data: { email, password },
     });
 
     const nextUser = await refreshSession();

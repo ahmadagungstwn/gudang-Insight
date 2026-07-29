@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, count, desc, eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { batches, products, transactions, user } from "../db/schema.js";
 import {
@@ -11,40 +11,6 @@ import {
   startOfDay,
   startOfDaysAgo,
 } from "../lib/formatters.js";
-
-const LOGIN_METRICS = [
-  {
-    label: "Produk Aktif",
-    value: "128",
-    caption: "Tersinkron ke sistem hari ini",
-  },
-  {
-    label: "Batch Kritis",
-    value: "9",
-    caption: "Perlu prioritas distribusi",
-    danger: true,
-  },
-  {
-    label: "Aktivitas Hari Ini",
-    value: "29",
-    caption: "Masuk dan keluar tercatat",
-  },
-];
-
-const LOGIN_FEATURES = [
-  {
-    title: "Dashboard",
-    description: "Pantau stok menipis, batch aktif, dan alert expiry.",
-  },
-  {
-    title: "Transaksi",
-    description: "Catat barang masuk dan keluar dengan kontrol batch.",
-  },
-  {
-    title: "Audit",
-    description: "Telusuri aktivitas user dan anomali stok dengan cepat.",
-  },
-];
 
 function formatTimeOnly(date) {
   return date.toLocaleTimeString("id-ID", {
@@ -201,13 +167,10 @@ async function getCoreData(now = new Date()) {
 }
 
 export async function getLoginPayload() {
+  const [result] = await db.select({ value: count() }).from(user);
+
   return {
-    metrics: LOGIN_METRICS,
-    features: LOGIN_FEATURES,
-    demoCredentials: {
-      email: "ayu.rahma@company.id",
-      password: "Gudang123!",
-    },
+    setupRequired: result.value === 0,
   };
 }
 
@@ -236,6 +199,19 @@ export async function getDashboardPayload(now = new Date()) {
   ).length;
   const outboundToday = data.enrichedTransactions.filter(
     (item) => item.type === "Barang Keluar" && item.createdAt >= startOfDay(now),
+  ).length;
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const productsAddedThisMonth = data.productRows.filter(
+    (item) => item.createdAt >= monthStart,
+  ).length;
+  const batchesReceivedToday = data.enrichedBatches.filter(
+    (item) => item.receivedAt >= startOfDay(now),
+  ).length;
+  const criticalProducts = lowStockProducts.filter(
+    (item) => item.status === "Kritis",
+  ).length;
+  const urgentExpiring = expiringSoon.filter(
+    (item) => daysUntil(item.expiryDate, now) <= 14,
   ).length;
 
   const chartDays = [];
@@ -266,7 +242,7 @@ export async function getDashboardPayload(now = new Date()) {
 
   const inboundTotal = inbound.reduce((total, value) => total + value, 0);
   const outboundTotal = outbound.reduce((total, value) => total + value, 0);
-  const peakValue = Math.max(...inbound);
+  const peakValue = Math.max(0, ...inbound);
   const peakIndex = inbound.findIndex((value) => value === peakValue);
 
   return {
@@ -276,7 +252,7 @@ export async function getDashboardPayload(now = new Date()) {
         value: String(data.productRows.length),
         hint: "SKU aktif di gudang utama.",
         tone: "default",
-        trend: `+${Math.max(2, data.productRows.length - 4)} bulan ini`,
+        trend: `${productsAddedThisMonth} ditambahkan bulan ini`,
       },
       {
         label: "Batch Aktif",
@@ -285,21 +261,21 @@ export async function getDashboardPayload(now = new Date()) {
         ),
         hint: "Batch tersedia dan aktif.",
         tone: "default",
-        trend: `${inboundToday} batch / hari ini`,
+        trend: `${batchesReceivedToday} diterima hari ini`,
       },
       {
         label: "Stok Menipis",
         value: String(lowStockProducts.length),
         hint: "Di bawah stok minimum.",
         tone: "warning",
-        trend: `${Math.max(1, lowStockProducts.length - 1)} item kritis`,
+        trend: `${criticalProducts} item kritis`,
       },
       {
         label: "Akan Kedaluwarsa",
         value: String(expiringSoon.length),
         hint: "Batch 30 hari ke depan.",
         tone: "danger",
-        trend: `${Math.min(4, expiringSoon.length)} batch prioritas`,
+        trend: `${urgentExpiring} batch dalam 14 hari`,
       },
     ],
     lowStockRows: lowStockProducts.slice(0, 4).map((item) => ({
@@ -344,6 +320,7 @@ export async function getDashboardPayload(now = new Date()) {
 
 export async function getProductsPayload(now = new Date()) {
   const data = await getCoreData(now);
+  const recentCutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
   const lowStockCount = data.productsWithStock.filter(
     (item) => item.currentStock < item.minStock,
@@ -354,6 +331,16 @@ export async function getProductsPayload(now = new Date()) {
     const zone = item.rackLocation.split("-")[0];
     zones.set(zone, (zones.get(zone) || 0) + 1);
   }
+
+  const reviewNotes = [
+    lowStockCount > 0 ? `${lowStockCount} produk berada di bawah stok minimum` : null,
+    data.productsWithStock.some((item) => item.relatedBatches.length === 0)
+      ? `${data.productsWithStock.filter((item) => item.relatedBatches.length === 0).length} produk belum punya batch`
+      : null,
+    data.productsWithStock.some((item) => !item.rackLocation?.trim())
+      ? `${data.productsWithStock.filter((item) => !item.rackLocation?.trim()).length} produk belum memiliki lokasi rak`
+      : null,
+  ].filter(Boolean);
 
   return {
     metrics: [
@@ -385,16 +372,13 @@ export async function getProductsPayload(now = new Date()) {
       currentStock: item.currentStock,
       status: item.status,
       tone: item.tone,
+      isRecentlyAdded: item.createdAt >= recentCutoff,
     })),
-    reviewNotes: [
-      "PRC-500: minimum stok belum diperbarui sejak 90 hari",
-      `${data.productsWithStock.filter((item) => item.relatedBatches.length === 0).length} produk belum punya batch aktif`,
-      "2 SKU menggunakan unit yang perlu distandardisasi",
-    ],
+    reviewNotes,
     rackDistribution: Array.from(zones.entries()).map(([zone, count], index) => ({
       label: `Zona ${zone}`,
       value: `${count} produk`,
-      width: `${Math.max(28, Math.round((count / data.productRows.length) * 100))}%`,
+      width: `${data.productRows.length ? Math.round((count / data.productRows.length) * 100) : 0}%`,
       tone: ["teal", "blue", "violet"][index % 3],
     })),
   };
@@ -430,15 +414,15 @@ export async function getStockInPayload(now = new Date()) {
       },
     ],
     draft: {
-      productId: data.productRows[0]?.id || null,
-      productName: data.productRows[0]?.name || "",
-      batchNumber: "B-PRC-0311",
-      quantity: 120,
-      expiryDate: "2026-09-15",
-      userId: data.userRows[0]?.id || null,
-      userName: data.userRows[0]?.name || "",
-      notes:
-        "Penerimaan dari supplier utama. Label fisik sesuai PO dan expiry sudah diverifikasi.",
+      productId: null,
+      productName: "",
+      batchNumber: "",
+      quantity: "",
+      expiryDate: "",
+      userId: null,
+      userName: "",
+      notes: "",
+      qcStatus: "released",
     },
     latestReceipts: todayInbound.slice(0, 3).map((item) => ({
       title: formatProductBatch(item.product?.name || "-", item.batch?.batchNumber || "-"),
@@ -448,11 +432,8 @@ export async function getStockInPayload(now = new Date()) {
     })),
     qcQueue: pendingQc.map((item) => ({
       title: `${item.batchNumber} | ${item.product?.name || "-"}`,
-      note:
-        item.product?.name === "Larutan Antiseptik"
-          ? "tunggu cek segel"
-          : "verifikasi kuantitas",
-      tone: item.product?.name === "Larutan Antiseptik" ? "warning" : "default",
+      note: "Menunggu verifikasi QC",
+      tone: "warning",
     })),
     history: data.enrichedTransactions
       .filter((item) => item.type === "Barang Masuk")
@@ -477,6 +458,10 @@ export async function getStockOutPayload(now = new Date()) {
   const todayOutbound = data.enrichedTransactions.filter(
     (item) => item.type === "Barang Keluar" && item.createdAt >= start,
   );
+  const todayOutboundUnits = todayOutbound.reduce(
+    (total, item) => total + item.quantity,
+    0,
+  );
   const priorityBatches = data.enrichedBatches
     .filter((item) => item.currentQuantity > 0)
     .sort((left, right) => left.expiryDate - right.expiryDate)
@@ -496,40 +481,25 @@ export async function getStockOutPayload(now = new Date()) {
         tone: "danger",
       },
       {
-        title: "Menunggu Persetujuan",
-        value: "2",
-        caption: "Butuh approval supervisor",
+        title: "Unit Keluar Hari Ini",
+        value: String(todayOutboundUnits),
+        caption: "Total kuantitas terdistribusi",
       },
     ],
     draft: {
-      batchId: priorityBatches[0]?.id || null,
-      productName: priorityBatches[0]?.product?.name || "",
-      batchNumber: priorityBatches[0]?.batchNumber || "",
-      quantity: 16,
+      batchId: null,
+      productName: "",
+      batchNumber: "",
+      quantity: "",
       type: "Distribusi",
-      userId: data.userRows[1]?.id || null,
-      userName: data.userRows[1]?.name || "",
-      notes:
-        "Pengeluaran untuk distribusi ke klinik cabang. Batch dipilih berdasarkan FIFO.",
+      userId: null,
+      userName: "",
+      notes: "",
     },
     priorityNotes: priorityBatches.map((item) => ({
       text: `${item.product?.name || "-"} | Batch ${item.batchNumber} | expired ${daysUntil(item.expiryDate, now)} hari`,
       tone: item.status.tone,
     })),
-    approvals: [
-      {
-        title: "Permintaan K-203",
-        value: "Supervisor Gudang",
-        meta: "Pending",
-        tone: "warning-soft",
-      },
-      {
-        title: "Permintaan K-201",
-        value: "Rizki Adnan",
-        meta: "Approved",
-        tone: "success",
-      },
-    ],
     history: data.enrichedTransactions
       .filter((item) => item.type === "Barang Keluar")
       .slice(0, 8)
@@ -560,13 +530,17 @@ export async function getTransactionsPayload(now = new Date()) {
     (item) => item.createdAt >= today,
   );
 
-  const totalCount = Math.max(1, data.enrichedTransactions.length);
+  const totalCount = data.enrichedTransactions.length;
   const inboundCount = data.enrichedTransactions.filter(
     (item) => item.type === "Barang Masuk",
   ).length;
   const outboundCount = data.enrichedTransactions.filter(
     (item) => item.type === "Barang Keluar",
   ).length;
+  const reviewTransactions = data.enrichedTransactions.filter(
+    (item) => item.type === "Review",
+  );
+  const percentage = (value) => (totalCount ? Math.round((value / totalCount) * 100) : 0);
 
   return {
     metrics: [
@@ -578,17 +552,17 @@ export async function getTransactionsPayload(now = new Date()) {
       {
         title: "Barang Masuk",
         value: String(todayTransactions.filter((item) => item.type === "Barang Masuk").length),
-        caption: "Nilai tertinggi minggu ini",
+        caption: "Transaksi masuk hari ini",
       },
       {
         title: "Barang Keluar",
         value: String(todayTransactions.filter((item) => item.type === "Barang Keluar").length),
-        caption: "Distribusi + pemakaian",
+        caption: "Transaksi keluar hari ini",
       },
       {
-        title: "Anomali",
-        value: "2",
-        caption: "Perlu review audit",
+        title: "Perlu Review",
+        value: String(reviewTransactions.length),
+        caption: "Transaksi bertipe review",
         tone: "info",
       },
     ],
@@ -605,31 +579,26 @@ export async function getTransactionsPayload(now = new Date()) {
     composition: [
       {
         label: "Masuk",
-        value: `${Math.round((inboundCount / totalCount) * 100)}%`,
-        width: `${Math.round((inboundCount / totalCount) * 100)}%`,
+        value: `${percentage(inboundCount)}%`,
+        width: `${percentage(inboundCount)}%`,
         tone: "teal",
       },
       {
         label: "Keluar",
-        value: `${Math.round((outboundCount / totalCount) * 100)}%`,
-        width: `${Math.round((outboundCount / totalCount) * 100)}%`,
+        value: `${percentage(outboundCount)}%`,
+        width: `${percentage(outboundCount)}%`,
         tone: "blue",
       },
       {
         label: "Review",
-        value: `${Math.round(
-          ((totalCount - inboundCount - outboundCount) / totalCount) * 100,
-        )}%`,
-        width: `${Math.round(
-          ((totalCount - inboundCount - outboundCount) / totalCount) * 100,
-        )}%`,
+        value: `${percentage(reviewTransactions.length)}%`,
+        width: `${percentage(reviewTransactions.length)}%`,
         tone: "red",
       },
     ],
-    anomalies: [
-      "B-ANT-2203: selisih catatan supplier dengan stok fisik",
-      "K-203: approval belum selesai lebih dari 2 jam",
-    ],
+    anomalies: reviewTransactions.slice(0, 5).map(
+      (item) => `${item.batch?.batchNumber || "-"} | ${item.notes || item.reference || "Perlu ditinjau"}`,
+    ),
   };
 }
 
@@ -638,6 +607,22 @@ export async function getBatchesPayload(now = new Date()) {
   const expiringLessThan30 = data.enrichedBatches.filter(
     (item) => item.currentQuantity > 0 && daysUntil(item.expiryDate, now) <= 30,
   );
+  const reviewTransactions = data.enrichedTransactions.filter(
+    (item) => item.type === "Review",
+  );
+  const reviewBatchIds = new Set(reviewTransactions.map((item) => item.batchId));
+  const expiryRanges = [
+    { label: "0-14 hari", min: 0, max: 14, tone: "red" },
+    { label: "15-30 hari", min: 15, max: 30, tone: "amber" },
+    { label: "31-60 hari", min: 31, max: 60, tone: "blue" },
+  ].map((range) => ({
+    ...range,
+    count: data.enrichedBatches.filter((item) => {
+      const remainingDays = daysUntil(item.expiryDate, now);
+      return item.currentQuantity > 0 && remainingDays >= range.min && remainingDays <= range.max;
+    }).length,
+  }));
+  const largestExpiryBand = Math.max(0, ...expiryRanges.map((item) => item.count));
 
   return {
     metrics: [
@@ -663,15 +648,16 @@ export async function getBatchesPayload(now = new Date()) {
       },
       {
         title: "Perlu Audit",
-        value: "5",
+        value: String(reviewBatchIds.size),
         caption: "Batch dengan catatan khusus",
       },
     ],
-    expiryBands: [
-      { label: "0-14 hari", value: "4 batch", width: "76%", tone: "red" },
-      { label: "15-30 hari", value: "5 batch", width: "58%", tone: "amber" },
-      { label: "31-60 hari", value: "12 batch", width: "34%", tone: "blue" },
-    ],
+    expiryBands: expiryRanges.map((item) => ({
+      label: item.label,
+      value: `${item.count} batch`,
+      width: `${largestExpiryBand ? Math.round((item.count / largestExpiryBand) * 100) : 0}%`,
+      tone: item.tone,
+    })),
     urgentNotes: expiringLessThan30.slice(0, 2).map((item) => ({
       text: `${item.batchNumber} | ${item.product?.name || "-"} | ${daysUntil(item.expiryDate, now)} hari | prioritaskan keluar`,
       tone: item.status.tone,
@@ -682,10 +668,9 @@ export async function getBatchesPayload(now = new Date()) {
       meta: `${item.currentQuantity} unit | ${item.status.label}`,
       tone: item.status.tone,
     })),
-    auditNotes: [
-      "B-VTC-0909B: label fisik sudah sesuai, expiry diverifikasi ulang.",
-      "B-MM3-2211F: butuh foto dokumen COA untuk arsip.",
-    ],
+    auditNotes: reviewTransactions.slice(0, 5).map(
+      (item) => `${item.batch?.batchNumber || "-"} | ${item.notes || item.reference || "Perlu ditinjau"}`,
+    ),
     rows: data.enrichedBatches.map((item) => ({
       batch: item.batchNumber,
       product: item.product?.name || "-",
@@ -740,16 +725,9 @@ export async function getUsersPayload(now = new Date()) {
       lastActive: item.lastActiveAt ? relativeTimeFrom(item.lastActiveAt, now) : "-",
       tone: getStatusTone(item.status),
     })),
-    accessNotes: [
-      "Admin Gudang: akses produk, batch, transaksi, dan user.",
-      "Operator: input stok masuk/keluar dan lihat dashboard.",
-      "Supervisor: approval transaksi tertentu dan audit.",
-    ],
-    recentActivity: [
-      "Ayu Rahma membuat batch baru untuk PRC-500.",
-      "Rizki Adnan menyelesaikan transaksi keluar K-201.",
-      "Nadia Putri menyetujui request distribusi K-201.",
-    ],
+    recentActivity: data.enrichedTransactions.slice(0, 5).map((item) => (
+      `${item.actor?.name || "Pengguna"} mencatat ${item.type.toLowerCase()} untuk ${item.product?.name || "produk"} (${item.batch?.batchNumber || "-"})`
+    )),
   };
 }
 

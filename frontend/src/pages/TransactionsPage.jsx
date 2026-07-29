@@ -1,7 +1,9 @@
 import { useDeferredValue, useState } from "react";
+import { DataTable } from "../components/DataTable";
 import { PageHeader } from "../components/PageHeader";
 import { PageState } from "../components/PageState";
 import { Panel } from "../components/Panel";
+import { StatCard } from "../components/StatCard";
 import { TablePagination } from "../components/TablePagination";
 import { useApiData } from "../hooks/useApiData";
 import { useTablePagination } from "../hooks/useTablePagination";
@@ -45,24 +47,28 @@ export function TransactionsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Audit Stok"
         title="Transaksi"
-        description="Lihat seluruh pergerakan stok masuk dan keluar per batch."
+        description="Ledger mutasi stok masuk, keluar, dan transaksi yang perlu ditinjau."
         searchPlaceholder="Cari batch, produk, atau user"
         searchValue={search}
         onSearchChange={setSearch}
         actions={
           <button type="button" className="ghost-button" onClick={refresh}>
-            Hari Ini
+            Muat ulang
           </button>
         }
       />
 
-      <PageState isLoading={isLoading} error={error} loadingText="Memuat ledger transaksi...">
+      <PageState
+        isLoading={isLoading}
+        error={error}
+        onRetry={refresh}
+        loadingText="Memuat ledger transaksi..."
+      >
         <>
           <section className="stats-grid">
             {data?.metrics.map((item) => (
-              <Metric key={item.title} {...item} />
+              <StatCard key={item.title} {...item} />
             ))}
           </section>
 
@@ -74,6 +80,7 @@ export function TransactionsPage() {
                   type="button"
                   className={`pill${typeFilter === filter ? " is-active is-info" : ""}`}
                   onClick={() => setTypeFilter(filter)}
+                  aria-pressed={typeFilter === filter}
                 >
                   {filter}
                 </button>
@@ -84,26 +91,20 @@ export function TransactionsPage() {
 
           <section className="content-grid products-grid">
             <Panel title="Ledger Transaksi" extra={`Menampilkan ${ledger.length} entri`}>
-              <div className="table">
-                <div className="table-head transactions-table">
-                  <span>Tipe</span>
-                  <span>Produk / Batch</span>
-                  <span>Qty</span>
-                  <span>User</span>
-                  <span>Waktu</span>
-                  <span>Catatan</span>
-                </div>
-                {transactionTable.paginatedRows.map((row) => (
-                  <div key={`${row.type}-${row.product}-${row.time}`} className="table-row transactions-table">
-                    <span className={`text-${row.tone}`}>{row.type}</span>
-                    <span>{row.product}</span>
-                    <span className={`text-${row.tone}`}>{row.quantity}</span>
-                    <span>{row.user}</span>
-                    <span>{row.time}</span>
-                    <span>{row.note}</span>
-                  </div>
-                ))}
-              </div>
+              <DataTable
+                columns={[
+                  { key: "type", label: "Tipe", render: (row) => <span className={`status-text text-${row.tone}`}>{row.type}</span> },
+                  { key: "product", label: "Produk / Batch", render: (row) => <strong>{row.product}</strong> },
+                  { key: "quantity", label: "Jumlah", align: "right", render: (row) => <strong className={`text-${row.tone}`}>{row.quantity}</strong> },
+                  { key: "user", label: "Pengguna" },
+                  { key: "time", label: "Waktu" },
+                  { key: "note", label: "Catatan" },
+                ]}
+                rows={transactionTable.paginatedRows}
+                getRowKey={(row) => `${row.type}-${row.product}-${row.time}`}
+                emptyTitle="Transaksi tidak ditemukan"
+                emptyDescription="Ubah pencarian atau filter tipe transaksi."
+              />
               <TablePagination {...transactionTable} />
             </Panel>
 
@@ -114,16 +115,18 @@ export function TransactionsPage() {
                 ))}
               </Panel>
 
-              <Panel title="Anomali Audit">
+              <Panel title="Perlu Review">
                 <div className="note-list">
-                  {data?.anomalies.map((item, index) => (
+                  {data?.anomalies.length ? data.anomalies.map((item, index) => (
                     <div
                       key={item}
                       className={`note-card${index === 0 ? " tone-danger" : " tone-warning"}`}
                     >
                       {item}
                     </div>
-                  ))}
+                  )) : (
+                    <div className="empty-state is-compact"><strong>Tidak ada transaksi untuk ditinjau</strong><span>Transaksi bertipe review akan muncul di sini.</span></div>
+                  )}
                 </div>
               </Panel>
             </div>
@@ -134,26 +137,11 @@ export function TransactionsPage() {
   );
 }
 
-function Metric({ title, value, caption, tone = "default" }) {
-  return (
-    <article className={`stat-card tone-${tone}`}>
-      <div className="stat-label">{title}</div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-hint">{caption}</div>
-    </article>
-  );
-}
-
 function ProgressRow({ label, value, width, tone }) {
   return (
-    <div className="progress-row">
-      <div className="progress-meta">
-        <span>{label}</span>
-        <span>{value}</span>
-      </div>
-      <div className="progress-track">
-        <div className={`progress-bar is-${tone}`} style={{ width }} />
-      </div>
+    <div className={`measure-row text-${tone || "muted"}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
     </div>
   );
 }

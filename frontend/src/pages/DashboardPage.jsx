@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthProvider";
+import { DataTable } from "../components/DataTable";
 import { Panel } from "../components/Panel";
 import { PageHeader } from "../components/PageHeader";
 import { PageState } from "../components/PageState";
@@ -12,10 +12,9 @@ import { useTablePagination } from "../hooks/useTablePagination";
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
-  const { data, isLoading, error } = useApiData("/api/dashboard");
+  const { data, isLoading, error, refresh } = useApiData("/api/dashboard");
 
   const lowStockRows =
     data?.lowStockRows.filter((row) => {
@@ -44,28 +43,17 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Kontrol Operasional"
         title="Dashboard Inventaris"
-        description="Monitor kesehatan stok, batch aktif, dan pergerakan barang."
+        description="Risiko stok, batch kritis, dan aktivitas terbaru hari ini."
         searchPlaceholder="Cari produk, batch, atau SKU"
         searchValue={search}
         onSearchChange={setSearch}
-        actions={
-          <>
-            <div className="profile-chip">
-              <div className="avatar">{getInitials(user?.name)}</div>
-              <div>
-                <strong>{user?.name || "Pengguna"}</strong>
-                <span>{user?.role || "Operator"}</span>
-              </div>
-            </div>
-          </>
-        }
       />
 
       <PageState
         isLoading={isLoading}
         error={error}
+        onRetry={refresh}
         loadingText="Memuat dashboard..."
       >
         <>
@@ -82,16 +70,23 @@ export function DashboardPage() {
               extra={`${lowStockRows.length} item`}
             >
               <div className="alert-list">
-                {lowStockRows.map((row) => (
-                  <div key={row.name} className={`alert-row tone-${row.tone}`}>
-                    <div>
-                      <strong>{row.name}</strong>
-                      <span>{row.meta}</span>
+                {lowStockRows.length ? (
+                  lowStockRows.map((row) => (
+                    <div key={row.name} className={`alert-row tone-${row.tone}`}>
+                      <div>
+                        <strong>{row.name}</strong>
+                        <span>{row.meta}</span>
+                      </div>
+                      <span className="alert-quantity">{row.quantity}</span>
+                      <span className="status-text">{row.status}</span>
                     </div>
-                    <span>{row.quantity}</span>
-                    <span>{row.status}</span>
+                  ))
+                ) : (
+                  <div className="empty-state is-compact">
+                    <strong>Tidak ada stok minimum yang cocok</strong>
+                    <span>Ubah kata pencarian untuk melihat produk lain.</span>
                   </div>
-                ))}
+                )}
               </div>
             </Panel>
 
@@ -101,7 +96,7 @@ export function DashboardPage() {
                   <button
                     key={action.title}
                     type="button"
-                    className={`action-card${action.tone === "primary" ? " is-primary" : ""}`}
+                    className={`quick-action${action.tone === "primary" ? " is-primary" : ""}`}
                     onClick={() =>
                       navigate(
                         action.title === "Barang Masuk"
@@ -128,18 +123,25 @@ export function DashboardPage() {
                 subtitle="Prioritaskan distribusi atau audit."
               >
                 <div className="batch-list">
-                  {data.expiringBatches.map((batch) => (
-                    <div
-                      key={batch.batch}
-                      className={`batch-row tone-${batch.tone}`}
-                    >
-                      <div>
-                        <strong>{batch.name}</strong>
-                        <span>{batch.batch}</span>
+                  {data.expiringBatches.length ? (
+                    data.expiringBatches.map((batch) => (
+                      <div
+                        key={batch.batch}
+                        className={`batch-row tone-${batch.tone}`}
+                      >
+                        <div>
+                          <strong>{batch.name}</strong>
+                          <span>{batch.batch}</span>
+                        </div>
+                        <span className="status-text">{batch.days}</span>
                       </div>
-                      <span>{batch.days}</span>
+                    ))
+                  ) : (
+                    <div className="empty-state is-compact">
+                      <strong>Tidak ada batch mendekati expiry</strong>
+                      <span>Batch kritis akan muncul di sini.</span>
                     </div>
-                  ))}
+                  )}
                 </div>
               </Panel>
             </section>
@@ -150,44 +152,32 @@ export function DashboardPage() {
             subtitle="Aktivitas terbaru per batch."
             extra={`${latestTransactions.length} transaksi terakhir`}
           >
-            <div className="table">
-              <div className="table-head dashboard-transactions">
-                <span>Jenis</span>
-                <span>Produk / Batch</span>
-                <span>Qty</span>
-                <span>Waktu</span>
-                <span>User</span>
-              </div>
-              {transactionsTable.paginatedRows.map((row) => (
-                <div
-                  key={`${row.type}-${row.product}-${row.time}`}
-                  className="table-row dashboard-transactions"
-                >
-                  <span className={`text-${row.tone}`}>{row.type}</span>
-                  <span>{row.product}</span>
-                  <span className={`text-${row.tone}`}>{row.quantity}</span>
-                  <span>{row.time}</span>
-                  <span>{row.user}</span>
-                </div>
-              ))}
-            </div>
+            <DataTable
+              columns={[
+                {
+                  key: "type",
+                  label: "Jenis",
+                  render: (row) => <span className={`status-text text-${row.tone}`}>{row.type}</span>,
+                },
+                { key: "product", label: "Produk / Batch" },
+                {
+                  key: "quantity",
+                  label: "Jumlah",
+                  align: "right",
+                  render: (row) => <strong className={`text-${row.tone}`}>{row.quantity}</strong>,
+                },
+                { key: "time", label: "Waktu" },
+                { key: "user", label: "Pengguna" },
+              ]}
+              rows={transactionsTable.paginatedRows}
+              getRowKey={(row) => `${row.type}-${row.product}-${row.time}`}
+              emptyTitle="Belum ada transaksi yang cocok"
+              emptyDescription="Ubah pencarian atau catat mutasi stok baru."
+            />
             <TablePagination {...transactionsTable} />
           </Panel>
         </>
       </PageState>
     </>
   );
-}
-
-function getInitials(name) {
-  if (!name) {
-    return "GI";
-  }
-
-  return name
-    .split(" ")
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase();
 }

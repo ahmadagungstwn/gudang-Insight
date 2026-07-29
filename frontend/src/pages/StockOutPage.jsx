@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { DataTable } from "../components/DataTable";
+import { FormInput } from "../components/FormInput";
 import { PageHeader } from "../components/PageHeader";
 import { PageState } from "../components/PageState";
 import { Panel } from "../components/Panel";
 import { SearchableSelect } from "../components/SearchableSelect";
+import { StatCard } from "../components/StatCard";
 import { TablePagination } from "../components/TablePagination";
 import { useApiData } from "../hooks/useApiData";
 import { useTablePagination } from "../hooks/useTablePagination";
@@ -29,12 +32,8 @@ export function StockOutPage() {
       return;
     }
 
-    const selectedBatch = data.eligibleBatches.find(
-      (item) => item.label.endsWith(data.draft.batchNumber),
-    );
-
     setForm({
-      batchId: selectedBatch ? String(selectedBatch.id) : "",
+      batchId: data.draft.batchId ? String(data.draft.batchId) : "",
       quantity: String(data.draft.quantity || ""),
       userId: data.draft.userId || "",
       kind: data.draft.type || "Distribusi",
@@ -68,163 +67,137 @@ export function StockOutPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Distribusi"
         title="Stok Keluar"
-        description="Proses pemakaian, distribusi, dan pemotongan stok per batch."
-        searchPlaceholder="Prioritas Hari Ini"
+        description="Catat distribusi atau pemakaian dari batch yang tersedia."
         actions={
           <button
             type="submit"
             form={formId}
-            className="secondary-button"
-            disabled={isSaving}
+            className="primary-button"
+            disabled={
+              isSaving
+              || !data?.eligibleBatches.length
+              || !data?.selectOptions.users.length
+            }
           >
-            {isSaving ? "Memproses..." : "Kirim Permintaan"}
+            {isSaving ? "Memproses..." : "Proses Stok Keluar"}
           </button>
         }
       />
 
-      <PageState isLoading={isLoading} error={error} loadingText="Memuat data stok keluar...">
+      {message ? (
+        <div className="page-notice is-success" role="status">{message}</div>
+      ) : null}
+
+      <PageState
+        isLoading={isLoading}
+        error={error}
+        onRetry={refresh}
+        loadingText="Memuat data stok keluar..."
+      >
         <>
           <section className="stats-grid stats-grid-3">
             {data?.metrics.map((item) => (
-              <Metric key={item.title} {...item} />
+              <StatCard key={item.title} {...item} />
             ))}
           </section>
 
           <section className="content-grid form-grid">
             <Panel title="Form Pengeluaran">
               <form id={formId} className="interactive-form" onSubmit={handleSubmit}>
-                <div className="form-grid-layout">
-                  <SearchableSelect
-                    label="Batch"
-                    value={form.batchId}
-                    onChange={(value) => setForm((current) => ({ ...current, batchId: value }))}
-                    options={data?.eligibleBatches.map((item) => ({
-                      id: String(item.id),
-                      name: `${item.label} | ${item.currentQuantity} unit`,
-                    })) || []}
-                    placeholder="Pilih batch"
-                    searchPlaceholder="Cari batch"
-                  />
-                  <FormInput
-                    label="Kuantitas"
-                    type="number"
-                    value={form.quantity}
-                    onChange={(value) => setForm((current) => ({ ...current, quantity: value }))}
-                  />
-                  <SearchableSelect
-                    label="Tipe"
-                    value={form.kind}
-                    onChange={(value) => setForm((current) => ({ ...current, kind: value }))}
-                    options={[
-                      { id: "Distribusi", name: "Distribusi" },
-                      { id: "Pemakaian", name: "Pemakaian" },
-                    ]}
-                    placeholder="Pilih tipe"
-                    searchPlaceholder="Cari tipe"
-                  />
-                  <SearchableSelect
-                    label="User"
-                    value={form.userId}
-                    onChange={(value) => setForm((current) => ({ ...current, userId: value }))}
-                    options={data?.selectOptions.users || []}
-                    placeholder="Pilih user"
-                    searchPlaceholder="Cari user"
-                  />
-                </div>
-                <label className="field-block">
-                  <span>Catatan</span>
-                  <textarea
-                    className="textarea-control"
-                    value={form.notes}
-                    onChange={(event) =>
-                      setForm((current) => ({ ...current, notes: event.target.value }))
-                    }
-                  />
-                </label>
-                {message ? <div className="form-message">{message}</div> : null}
-                {formError ? <div className="form-message is-error">{formError}</div> : null}
-                <div className="status-banner is-danger mt-2">
-                  <span>Stok batch akan dihitung ulang otomatis</span>
-                  <span>Validasi FIFO tetap dijaga di backend</span>
-                </div>
+                <fieldset className="form-section">
+                  <legend>Batch dan jumlah</legend>
+                  <div className="form-grid-layout">
+                    <SearchableSelect
+                      label="Batch"
+                      value={form.batchId}
+                      onChange={(value) => setForm((current) => ({ ...current, batchId: value }))}
+                      options={data?.eligibleBatches.map((item) => ({
+                        id: String(item.id),
+                        name: `${item.label} - ${item.currentQuantity} unit tersedia`,
+                      })) || []}
+                      placeholder="Pilih batch"
+                      searchPlaceholder="Cari batch"
+                    />
+                    <FormInput
+                      label="Kuantitas"
+                      type="number"
+                      value={form.quantity}
+                      onChange={(value) => setForm((current) => ({ ...current, quantity: value }))}
+                    />
+                  </div>
+                </fieldset>
+
+                <fieldset className="form-section">
+                  <legend>Tujuan dan penanggung jawab</legend>
+                  <div className="form-grid-layout">
+                    <SearchableSelect
+                      label="Tipe"
+                      value={form.kind}
+                      onChange={(value) => setForm((current) => ({ ...current, kind: value }))}
+                      options={[
+                        { id: "Distribusi", name: "Distribusi" },
+                        { id: "Pemakaian", name: "Pemakaian" },
+                      ]}
+                      placeholder="Pilih tipe"
+                      searchPlaceholder="Cari tipe"
+                    />
+                    <SearchableSelect
+                      label="Pengguna"
+                      value={form.userId}
+                      onChange={(value) => setForm((current) => ({ ...current, userId: value }))}
+                      options={data?.selectOptions.users || []}
+                      placeholder="Pilih pengguna"
+                      searchPlaceholder="Cari pengguna"
+                    />
+                  </div>
+                  <label className="field-block">
+                    <span className="field-label">Catatan</span>
+                    <textarea
+                      className="textarea-control"
+                      value={form.notes}
+                      onChange={(event) =>
+                        setForm((current) => ({ ...current, notes: event.target.value }))
+                      }
+                    />
+                  </label>
+                </fieldset>
+                {formError ? <div className="form-message is-error" role="alert">{formError}</div> : null}
+                <p className="form-helper">Kuantitas batch diperbarui setelah validasi stok di backend.</p>
               </form>
             </Panel>
 
-            <div className="stack-column">
-              <Panel title="Prioritas Keluar">
-                <div className="note-list">
-                  {data?.priorityNotes.map((item) => (
-                    <div key={item.text} className={`note-card tone-${item.tone}`}>
-                      {item.text}
-                    </div>
-                  ))}
-                </div>
-              </Panel>
-
-              <Panel title="Approval">
-                <div className="mini-list">
-                  {data?.approvals.map((item) => (
-                    <MiniRow key={item.title} {...item} />
-                  ))}
-                </div>
-              </Panel>
-            </div>
+            <Panel title="Prioritas Keluar">
+              <div className="note-list">
+                {data?.priorityNotes.length ? data.priorityNotes.map((item) => (
+                  <div key={item.text} className={`note-card tone-${item.tone}`}>
+                    {item.text}
+                  </div>
+                )) : (
+                  <div className="empty-state is-compact"><strong>Tidak ada prioritas khusus</strong><span>Batch dengan expiry terdekat akan muncul di sini.</span></div>
+                )}
+              </div>
+            </Panel>
           </section>
 
           <Panel title="Riwayat Stok Keluar" extra={`${data?.history.length || 0} transaksi hari ini`}>
-            <div className="table">
-              <div className="table-head stockout-table">
-                <span>Produk / Batch</span>
-                <span>Qty</span>
-                <span>Tipe</span>
-                <span>User</span>
-                <span>Waktu</span>
-              </div>
-              {stockOutTable.paginatedRows.map((row) => (
-                <div key={`${row.product}-${row.time}`} className="table-row stockout-table">
-                  <span>{row.product}</span>
-                  <span className="text-outbound">{row.quantity}</span>
-                  <span>{row.type}</span>
-                  <span>{row.user}</span>
-                  <span>{row.time}</span>
-                </div>
-              ))}
-            </div>
+            <DataTable
+              columns={[
+                { key: "product", label: "Produk / Batch", render: (row) => <strong>{row.product}</strong> },
+                { key: "quantity", label: "Jumlah", align: "right", render: (row) => <strong className="text-outbound">{row.quantity}</strong> },
+                { key: "type", label: "Tipe" },
+                { key: "user", label: "Pengguna" },
+                { key: "time", label: "Waktu" },
+              ]}
+              rows={stockOutTable.paginatedRows}
+              getRowKey={(row) => `${row.product}-${row.time}`}
+              emptyTitle="Belum ada stok keluar hari ini"
+              emptyDescription="Gunakan form pengeluaran untuk mencatat transaksi pertama."
+            />
             <TablePagination {...stockOutTable} />
           </Panel>
         </>
       </PageState>
     </>
-  );
-}
-
-function Metric({ title, value, caption, tone = "default" }) {
-  return (
-    <article className={`stat-card tone-${tone}`}>
-      <div className="stat-label">{title}</div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-hint">{caption}</div>
-    </article>
-  );
-}
-
-function FormInput({ label, value, onChange, type = "text" }) {
-  return (
-    <label className="field-block">
-      <span>{label}</span>
-      <input className="input-control" type={type} value={value} onChange={(event) => onChange(event.target.value)} />
-    </label>
-  );
-}
-
-function MiniRow({ title, value, meta, tone }) {
-  return (
-    <div className="mini-row">
-      <span>{title}</span>
-      <span>{value}</span>
-      <span className={`text-${tone}`}>{meta}</span>
-    </div>
   );
 }

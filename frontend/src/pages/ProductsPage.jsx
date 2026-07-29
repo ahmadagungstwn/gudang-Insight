@@ -1,10 +1,13 @@
 import { useDeferredValue, useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { DataTable } from "../components/DataTable";
+import { FormInput } from "../components/FormInput";
 import { ModalShell } from "../components/ModalShell";
 import { PageHeader } from "../components/PageHeader";
 import { PageState } from "../components/PageState";
 import { Panel } from "../components/Panel";
 import { SearchableSelect } from "../components/SearchableSelect";
+import { StatCard } from "../components/StatCard";
 import { TablePagination } from "../components/TablePagination";
 import { useApiData } from "../hooks/useApiData";
 import { useTablePagination } from "../hooks/useTablePagination";
@@ -14,7 +17,7 @@ const initialForm = {
   sku: "",
   unit: "Pcs",
   rackLocation: "",
-  minStock: "20",
+  minStock: "",
 };
 
 export function ProductsPage() {
@@ -56,7 +59,7 @@ export function ProductsPage() {
       }
 
       if (statusFilter === "Baru Ditambahkan") {
-        return row.sku.startsWith("SKU-");
+        return row.isRecentlyAdded;
       }
 
       return true;
@@ -89,9 +92,8 @@ export function ProductsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Master Data"
         title="Produk"
-        description="Kelola SKU, unit, lokasi rak, dan batas stok minimum."
+        description="SKU, unit, lokasi rak, dan ambang stok minimum."
         searchPlaceholder="Cari nama produk atau SKU"
         searchValue={search}
         onSearchChange={setSearch}
@@ -106,11 +108,22 @@ export function ProductsPage() {
         }
       />
 
-      <PageState isLoading={isLoading} error={error} loadingText="Memuat data produk...">
+      {formMessage ? (
+        <div className="page-notice is-success" role="status">
+          {formMessage}
+        </div>
+      ) : null}
+
+      <PageState
+        isLoading={isLoading}
+        error={error}
+        onRetry={refresh}
+        loadingText="Memuat data produk..."
+      >
         <>
           <section className="stats-grid">
             {data?.metrics.map((item) => (
-              <Metric key={item.title} {...item} />
+              <StatCard key={item.title} {...item} />
             ))}
           </section>
 
@@ -122,6 +135,7 @@ export function ProductsPage() {
                   type="button"
                   className={`pill${statusFilter === filter ? " is-active" : ""}`}
                   onClick={() => setStatusFilter(filter)}
+                  aria-pressed={statusFilter === filter}
                 >
                   {filter}
                 </button>
@@ -135,47 +149,53 @@ export function ProductsPage() {
               title="Daftar Produk"
               extra={`${rows.length} dari ${data?.rows.length || 0} produk`}
             >
-              <div className="table">
-                <div className="table-head products-table">
-                  <span>Nama Produk</span>
-                  <span>SKU</span>
-                  <span>Unit</span>
-                  <span>Rak</span>
-                  <span>Min Stock</span>
-                  <span>Status</span>
-                </div>
-                {productTable.paginatedRows.map((row) => (
-                  <div key={row.sku} className="table-row products-table">
-                    <span>{row.name}</span>
-                    <span>{row.sku}</span>
-                    <span>{row.unit}</span>
-                    <span>{row.rack}</span>
-                    <span>{row.minStock}</span>
-                    <span className={`text-${row.tone}`}>{row.status}</span>
-                  </div>
-                ))}
-              </div>
+              <DataTable
+                columns={[
+                  {
+                    key: "name",
+                    label: "Nama Produk",
+                    render: (row) => <strong>{row.name}</strong>,
+                  },
+                  { key: "sku", label: "SKU" },
+                  { key: "unit", label: "Unit" },
+                  { key: "rack", label: "Rak" },
+                  { key: "minStock", label: "Stok Minimum", align: "right" },
+                  {
+                    key: "status",
+                    label: "Status",
+                    render: (row) => <span className={`status-text text-${row.tone}`}>{row.status}</span>,
+                  },
+                ]}
+                rows={productTable.paginatedRows}
+                getRowKey={(row) => row.sku}
+                emptyTitle="Produk tidak ditemukan"
+                emptyDescription="Ubah pencarian atau filter untuk melihat produk lain."
+              />
               <TablePagination {...productTable} />
             </Panel>
 
             <div className="stack-column">
               <Panel title="Perlu Review">
                 <div className="note-list">
-                  {data?.reviewNotes.map((note, index) => (
+                  {data?.reviewNotes.length ? data.reviewNotes.map((note, index) => (
                     <div
                       key={note}
                       className={`note-card${index === 0 ? " tone-warning" : ""}`}
                     >
                       {note}
                     </div>
-                  ))}
+                  )) : (
+                    <div className="empty-state is-compact"><strong>Tidak ada catatan review</strong><span>Masalah stok, batch, atau lokasi rak akan muncul di sini.</span></div>
+                  )}
                 </div>
               </Panel>
 
               <Panel title="Distribusi Rak">
-                {data?.rackDistribution.map((item) => (
+                {data?.rackDistribution.length ? data.rackDistribution.map((item) => (
                   <ProgressRow key={item.label} {...item} />
-                ))}
+                )) : (
+                  <div className="empty-state is-compact"><strong>Belum ada distribusi rak</strong><span>Tambahkan produk untuk mulai memetakan lokasi penyimpanan.</span></div>
+                )}
               </Panel>
             </div>
           </section>
@@ -221,8 +241,7 @@ export function ProductsPage() {
                   setForm((current) => ({ ...current, rackLocation: value }))
                 }
               />
-              {formMessage ? <div className="form-message">{formMessage}</div> : null}
-              {formError ? <div className="form-message is-error">{formError}</div> : null}
+              {formError ? <div className="form-message is-error" role="alert">{formError}</div> : null}
               <button type="submit" className="primary-button" disabled={isSaving}>
                 {isSaving ? "Menyimpan..." : "Tambah Produk"}
               </button>
@@ -234,40 +253,11 @@ export function ProductsPage() {
   );
 }
 
-function Metric({ title, value, caption, tone = "default" }) {
-  return (
-    <article className={`stat-card tone-${tone}`}>
-      <div className="stat-label">{title}</div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-hint">{caption}</div>
-    </article>
-  );
-}
-
 function ProgressRow({ label, value, width, tone }) {
   return (
-    <div className="progress-row">
-      <div className="progress-meta">
-        <span>{label}</span>
-        <span>{value}</span>
-      </div>
-      <div className="progress-track">
-        <div className={`progress-bar is-${tone}`} style={{ width }} />
-      </div>
-    </div>
-  );
-}
-
-function FormInput({ label, value, onChange, type = "text" }) {
-  return (
-    <label className="field-block">
+    <div className={`measure-row text-${tone || "muted"}`}>
       <span>{label}</span>
-      <input
-        className="input-control"
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
+      <strong>{value}</strong>
+    </div>
   );
 }

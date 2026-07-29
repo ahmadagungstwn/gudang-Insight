@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "node src/db/seed.js",
+    "db:bootstrap-admin": "node src/db/bootstrap-admin.js",
     "db:reset": "node src/db/reset.js",
     "check": "node --check src/server.js"
   },

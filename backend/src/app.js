@@ -3,7 +3,7 @@ import express from "express";
 import { toNodeHandler } from "better-auth/node";
 import { ZodError } from "zod";
 import { auth } from "./auth.js";
-import { env } from "./config/env.js";
+import { env, isAllowedOrigin } from "./config/env.js";
 import { requireSession } from "./lib/session.js";
 import { getSessionProfile } from "./services/inventory-service.js";
 import { batchesRouter } from "./routes/batches.js";
@@ -20,7 +20,9 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: [env.frontendUrl, env.backendUrl],
+      origin(origin, callback) {
+        callback(null, isAllowedOrigin(origin));
+      },
       credentials: true,
     }),
   );

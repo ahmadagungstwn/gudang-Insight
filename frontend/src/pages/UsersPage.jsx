@@ -1,10 +1,13 @@
 import { useDeferredValue, useState } from "react";
 import { api } from "../lib/api";
+import { DataTable } from "../components/DataTable";
+import { FormInput } from "../components/FormInput";
 import { ModalShell } from "../components/ModalShell";
 import { PageHeader } from "../components/PageHeader";
 import { PageState } from "../components/PageState";
 import { Panel } from "../components/Panel";
 import { SearchableSelect } from "../components/SearchableSelect";
+import { StatCard } from "../components/StatCard";
 import { TablePagination } from "../components/TablePagination";
 import { useApiData } from "../hooks/useApiData";
 import { useTablePagination } from "../hooks/useTablePagination";
@@ -12,7 +15,7 @@ import { useTablePagination } from "../hooks/useTablePagination";
 const initialForm = {
   name: "",
   email: "",
-  password: "Gudang123!",
+  password: "",
   role: "Operator",
   status: "Aktif",
 };
@@ -70,9 +73,8 @@ export function UsersPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Tim & Akses"
         title="Pengguna"
-        description="Kelola admin, peran operasional, dan aktivitas terbaru pengguna."
+        description="Kelola akun internal, peran operasional, dan status pengguna."
         searchPlaceholder="Cari nama atau email"
         searchValue={search}
         onSearchChange={setSearch}
@@ -87,78 +89,73 @@ export function UsersPage() {
         }
       />
 
-      <PageState isLoading={isLoading} error={error} loadingText="Memuat data pengguna...">
+      {message ? (
+        <div className="page-notice is-success" role="status">{message}</div>
+      ) : null}
+
+      <PageState
+        isLoading={isLoading}
+        error={error}
+        onRetry={refresh}
+        loadingText="Memuat data pengguna..."
+      >
         <>
           <section className="stats-grid">
             {data?.metrics.map((item) => (
-              <Metric key={item.title} {...item} />
+              <StatCard key={item.title} {...item} />
             ))}
           </section>
 
-          <section className="content-grid products-grid">
-            <Panel title="Daftar Pengguna" extra={`${rows.length} user aktif`}>
-              <div className="table">
-                <div className="table-head users-table">
-                  <span>Nama</span>
-                  <span>Email</span>
-                  <span>Peran</span>
-                  <span>Status</span>
-                  <span>Last Active</span>
-                </div>
-                {userTable.paginatedRows.map((row) => (
-                  <div key={row.email} className="table-row users-table">
-                    <span>{row.name}</span>
-                    <span>{row.email}</span>
-                    <span>{row.role}</span>
-                    <span className={`text-${row.tone}`}>{row.status}</span>
-                    <span>{row.lastActive}</span>
-                  </div>
-                ))}
-              </div>
-              <TablePagination {...userTable} />
-            </Panel>
-
-            <div className="stack-column">
-              <Panel title="Hak Akses">
-                <div className="note-list">
-                  {data?.accessNotes.map((item) => (
-                    <div key={item} className="note-card">
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </Panel>
-
-              <Panel title="Aktivitas Terbaru">
-                <div className="note-list">
-                  {data?.recentActivity.map((item, index) => (
-                    <div
-                      key={item}
-                      className={`note-card${index === 0 ? " tone-success" : ""}`}
-                    >
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </Panel>
-            </div>
-          </section>
-
           <div className="filter-bar">
-            <div className="pill-group">
+            <div className="pill-group" aria-label="Filter peran pengguna">
               {["Semua Peran", "Admin Gudang", "Operator", "Supervisor"].map((filter) => (
                 <button
                   key={filter}
                   type="button"
                   className={`pill${roleFilter === filter ? " is-active is-success" : ""}`}
                   onClick={() => setRoleFilter(filter)}
+                  aria-pressed={roleFilter === filter}
                 >
                   {filter}
                 </button>
               ))}
             </div>
-            <span>Sinkron user terakhir: {rows.length} akun aktif</span>
+            <span>{rows.length} akun ditampilkan</span>
           </div>
+
+          <section className="content-grid products-grid">
+            <Panel title="Daftar Pengguna" extra={`${rows.length} pengguna`}>
+              <DataTable
+                columns={[
+                  { key: "name", label: "Nama", render: (row) => <strong>{row.name}</strong> },
+                  { key: "email", label: "Email" },
+                  { key: "role", label: "Peran" },
+                  { key: "status", label: "Status", render: (row) => <span className={`status-text text-${row.tone}`}>{row.status}</span> },
+                  { key: "lastActive", label: "Aktivitas Terakhir" },
+                ]}
+                rows={userTable.paginatedRows}
+                getRowKey={(row) => row.email}
+                emptyTitle="Pengguna tidak ditemukan"
+                emptyDescription="Ubah pencarian atau filter peran pengguna."
+              />
+              <TablePagination {...userTable} />
+            </Panel>
+
+            <Panel title="Aktivitas Terbaru">
+              <div className="note-list">
+                {data?.recentActivity.length ? data.recentActivity.map((item, index) => (
+                  <div
+                    key={item}
+                    className={`note-card${index === 0 ? " tone-success" : ""}`}
+                  >
+                    {item}
+                  </div>
+                )) : (
+                  <div className="empty-state is-compact"><strong>Belum ada aktivitas</strong><span>Transaksi terbaru pengguna akan muncul di sini.</span></div>
+                )}
+              </div>
+            </Panel>
+          </section>
 
           <ModalShell
             title="Tambah Pengguna"
@@ -179,7 +176,7 @@ export function UsersPage() {
               />
               <FormInput
                 label="Password"
-                type="text"
+                type="password"
                 value={form.password}
                 onChange={(value) =>
                   setForm((current) => ({ ...current, password: value }))
@@ -205,8 +202,7 @@ export function UsersPage() {
                   searchPlaceholder="Cari status"
                 />
               </div>
-              {message ? <div className="form-message">{message}</div> : null}
-              {formError ? <div className="form-message is-error">{formError}</div> : null}
+              {formError ? <div className="form-message is-error" role="alert">{formError}</div> : null}
               <button type="submit" className="primary-button success" disabled={isSaving}>
                 {isSaving ? "Membuat..." : "Tambah Pengguna"}
               </button>
@@ -215,24 +211,5 @@ export function UsersPage() {
         </>
       </PageState>
     </>
-  );
-}
-
-function Metric({ title, value, caption }) {
-  return (
-    <article className="stat-card">
-      <div className="stat-label">{title}</div>
-      <div className="stat-value">{value}</div>
-      <div className="stat-hint">{caption}</div>
-    </article>
-  );
-}
-
-function FormInput({ label, value, onChange, type = "text" }) {
-  return (
-    <label className="field-block">
-      <span>{label}</span>
-      <input className="input-control" type={type} value={value} onChange={(event) => onChange(event.target.value)} />
-    </label>
   );
 }
